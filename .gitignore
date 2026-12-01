@@ -1,0 +1,10 @@
+.venv/
+.venv.previous-*/
+__pycache__/
+.DS_Store
+
+*.tif
+*.tiff
+registration_output/
+/preview_z*.png
+/skeleton_diff_z*.png

@@ -1,0 +1,4 @@
+numpy
+tifffile
+SimpleITK
+Pillow
