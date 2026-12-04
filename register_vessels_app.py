@@ -154,8 +154,10 @@ class RegistrationApp:
                       row=1, column=0, columnspan=3, pady=(4, 0))
 
         self.color_controls = ttk.Frame(panel)
-        colors = self.color_controls
-        colors.grid(row=3, pady=(8, 0))
+        self.color_controls.grid(row=3, sticky="ew", pady=(8, 0))
+        self.color_controls.columnconfigure(0, weight=1)
+        colors = ttk.Frame(self.color_controls)
+        colors.grid(row=0, column=0)
         self.swatches = []
         for channel, name in enumerate(("Baseline", "Comparison")):
             ttk.Button(colors, text=f"{name} color…",
@@ -164,6 +166,40 @@ class RegistrationApp:
                                background=self.colors[channel])
             swatch.pack(side="left", padx=(4, 12))
             self.swatches.append(swatch)
+
+        levels = ttk.Frame(self.color_controls)
+        levels.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        levels.columnconfigure(1, weight=1)
+        levels.columnconfigure(3, weight=1)
+        ttk.Label(levels, text="Brightness").grid(row=0, column=1, columnspan=2)
+        ttk.Label(levels, text="Contrast").grid(row=0, column=3, columnspan=2)
+        self.brightness = []
+        self.contrast = []
+        for row, name in enumerate(("Baseline", "Comparison", "Both"), start=1):
+            ttk.Label(levels, text=name).grid(row=row, column=0, sticky="w", padx=(0, 8))
+            for column, variables, default, minimum, maximum, fmt in (
+                (1, self.brightness, 0, -100, 100, "{:+.0f}%"),
+                (3, self.contrast, 100, 25, 300, "{:.0f}%"),
+            ):
+                value = tk.DoubleVar(value=default)
+                variables.append(value)
+                ttk.Scale(levels, from_=minimum, to=maximum, variable=value).grid(
+                    row=row, column=column, sticky="ew")
+                label = ttk.Label(levels, text=fmt.format(default), width=6, anchor="e")
+                label.grid(row=row, column=column + 1, padx=(0, 6))
+                value.trace_add("write", lambda *_args, v=value, out=label, f=fmt:
+                                self.display_level_changed(v, out, f))
+        ttk.Button(levels, text="Reset brightness and contrast",
+                   command=self.reset_display_levels).grid(row=4, columnspan=5, pady=(4, 0))
+
+    def display_level_changed(self, value, label, fmt):
+        label.configure(text=fmt.format(value.get()))
+        self.schedule_render()
+
+    def reset_display_levels(self):
+        for brightness, contrast in zip(self.brightness, self.contrast):
+            brightness.set(0)
+            contrast.set(100)
 
     def browse(self, value, directory):
         if directory:
@@ -360,6 +396,14 @@ class RegistrationApp:
         if self.view_mode.get() == "Difference":
             rgb = difference_overlay(signals, self.threshold.get() / 100)
         else:
+            both_brightness = self.brightness[2].get() / 100
+            both_contrast = self.contrast[2].get() / 100
+            for channel, signal in enumerate(signals):
+                brightness = self.brightness[channel].get() / 100 + both_brightness
+                contrast = self.contrast[channel].get() / 100 * both_contrast
+                # Apply both controls around midgray before clipping the display.
+                signal *= contrast
+                signal += 0.5 * (1 - contrast) + brightness
             np.clip(signals, 0, 1, out=signals)
             rgb = np.zeros((*signals.shape[1:], 3), dtype=np.float32)
             for signal, color in zip(signals, self.colors):
